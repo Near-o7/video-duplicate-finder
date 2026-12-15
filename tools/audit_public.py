@@ -6,7 +6,7 @@ import re
 import subprocess
 
 DIRECTORIES=("comparador","assets","tests","tools",".github")
-ROOT_FILES=(".gitignore",".gitattributes","README.md","THIRD_PARTY.md","TESTING.md","PRIVACY.md","CHANGELOG.md",
+ROOT_FILES=(".gitignore",".gitattributes","README.md","THIRD_PARTY.md","TESTING.md","PRIVACY.md","CHANGELOG.md","CLAUDE.md",
             "main.py","build.py","requirements.txt","requirements-dev.txt","windows.manifest")
 EXTENSIONS={".py",".json",".svg",".md",".txt",".yml",".yaml",".manifest"}
 
