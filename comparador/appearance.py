@@ -65,7 +65,6 @@ PATHS = {
     "move": '<path d="M3 12h17m-5-5 5 5-5 5M5 5H3v14h2"/>',
     "close": '<path d="m6 6 12 12M18 6 6 18"/>',
     "select": '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m7 12 3 3 7-7"/>',
-    "app": '<rect x="4" y="7" width="12" height="14" rx="2"/><path d="M9 7V3h11v14h-4M7 12h6M7 16h6"/>',
 }
 
 
@@ -81,6 +80,25 @@ def icon(name, color=None):
     painter.end()
     pix.setDevicePixelRatio(2)
     return QIcon(pix)
+
+
+def app_icon():
+    """Application icon rendered from assets/app-icon.svg at the usual Windows sizes."""
+    from pathlib import Path
+    import sys
+    base = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[1]))
+    renderer = QSvgRenderer(str(base / 'assets/app-icon.svg'))
+    result = QIcon()
+    if not renderer.isValid():
+        return result
+    for size in (16, 20, 24, 32, 40, 48, 64, 128, 256):
+        pix = QPixmap(size, size)
+        pix.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pix)
+        renderer.render(painter)
+        painter.end()
+        result.addPixmap(pix)
+    return result
 
 
 def is_dark(app):

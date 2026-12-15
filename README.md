@@ -1,80 +1,146 @@
-# Video Duplicate Finder
+<p align="center">
+  <img src="assets/app-icon.svg" alt="Video Duplicate Finder icon" width="112" height="112">
+</p>
 
-A local Windows desktop application for finding exact duplicate files and visually similar videos. Compare one folder or review a secondary folder against a primary collection.
+<h1 align="center">Video Duplicate Finder</h1>
+
+<p align="center">
+  Find exact duplicate files and visually similar videos on Windows, review every match side by side, and clean up safely.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Near-o7/video-duplicate-finder/actions/workflows/tests.yml"><img src="https://github.com/Near-o7/video-duplicate-finder/actions/workflows/tests.yml/badge.svg" alt="Windows tests"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0f6b58" alt="Platform: Windows 10 and 11 x64">
+  <img src="https://img.shields.io/badge/python-3.13-176052" alt="Python 3.13">
+  <img src="https://img.shields.io/badge/languages-English%20%7C%20Spanish-4b8c76" alt="Languages: English and Spanish">
+</p>
+
+Video Duplicate Finder is a local desktop application. It scans one folder, or compares a secondary folder against a primary collection, and finds:
+
+- **Exact copies**, confirmed with full-file SHA-256 hashes regardless of file names.
+- **Similar videos**: transcodes, resized versions and trimmed copies, found by comparing visual fingerprints.
+- **Shared sections in edited videos**: versions with internal cuts or inserted scenes.
+
+Nothing is uploaded and nothing is deleted without your confirmation. Every visual match is a candidate for you to review, not an automatic decision.
+
+## Contents
+
+- [Features](#features)
+- [Getting started](#getting-started)
+- [Scan profiles](#scan-profiles)
+- [Reviewing results](#reviewing-results)
+- [Safety](#safety)
+- [Languages and appearance](#languages-and-appearance)
+- [Understanding results](#understanding-results)
+- [Build a portable executable](#build-a-portable-executable)
+- [Development](#development)
+- [Privacy](#privacy)
 
 ## Features
 
-- Confirm exact duplicates with full-file SHA-256 hashes, regardless of file names.
-- Find possible video duplicates using a quick sample scan or a more sensitive full scan.
-- Find shared sequences in edited videos with an optional segment profile that tolerates internal cuts.
-- Review matches side by side and choose which copy to keep directly below each preview.
-- See matching file names and shared pair identifiers in the result list, with visible keep and removal choices.
-- Select extra copies in bulk while preserving references, or select every visible file.
-- Move selected files without overwriting existing files, or send duplicates to Recycle Bin after confirmation.
-- Browse additional frames horizontally and click a frame to open a larger view with keyboard navigation.
-- Use English or Spanish, with light, dark and system appearance modes.
-- Save scan defaults in the separate Settings window. Folder paths are never saved as preferences.
-- Export HTML and UTF-8 CSV reports in the selected application language.
+- One-folder scans, or a secondary folder reviewed against a protected primary folder.
+- Four video profiles, from a fast sample scan to segment matching for edited videos.
+- Adjustable visual similarity (50% to 99%) and coverage thresholds. Lowering a threshold reuses existing fingerprints instead of decoding again.
+- Side-by-side comparison with a horizontal frame gallery, an expanded frame view and keyboard navigation.
+- A **Keep this copy** button under each preview, bulk selection of extra copies that always keeps a reference, and a **Matches with** column that names each file's matching copy.
+- Move selected files without overwriting, or send them to the Recycle Bin, always after a confirmation that lists every affected file.
+- HTML and UTF-8 CSV reports in the selected application language.
+- English and Spanish interface, with light, dark and system themes.
+- Saved preferences, including visible columns and column widths. Folder paths are never saved.
+- Fingerprint caching, so later scans of the same files are much faster.
+- Reads FLV files with damaged headers, including renamed ones, without modifying them.
 
-The primary folder is protected by default when comparing two folders. Choosing to remove a primary file requires explicitly unlocking it for the session. Destructive actions always require confirmation.
+## Getting started
 
-## Run from source
+### Requirements
 
-Requirements: Windows 10 or 11 x64, Python 3.13, FFmpeg and FFprobe.
+- Windows 10 or 11, x64. Development and validation target Windows 11.
+- To run from source: Python 3.13, plus FFmpeg and FFprobe, either on `PATH` or in `vendor/ffmpeg/bin`.
+
+The portable build bundles Python, Qt, PyAV, FFmpeg and FFprobe, so it needs nothing else installed. See [Build a portable executable](#build-a-portable-executable).
+
+### Run from source
 
 ```powershell
+git clone https://github.com/Near-o7/video-duplicate-finder.git
+cd video-duplicate-finder
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe main.py
 ```
 
-Place FFmpeg and FFprobe on PATH, or place their executables and required DLLs in `vendor/ffmpeg/bin`. No files are uploaded for analysis.
+### First scan
 
-## Scan and review
+1. Choose one folder, or a primary and a secondary folder.
+2. Choose **Exact copies only**, or include similar videos and pick a [scan profile](#scan-profiles).
+3. Start the scan. Progress stays visible while work is running.
+4. Click a row to compare it with its matches, then decide which copy to keep.
+5. Move the selection to another folder or send it to the Recycle Bin, and review the final confirmation.
 
-1. Choose one folder, or a primary and secondary folder.
-2. Choose exact matching only or include similar videos, then start the scan.
-3. When comparing two folders, use **Show files from** to switch between primary, secondary and both folders. One-folder scans only show filters relevant to that folder.
-4. Click a row to compare its matches. **Keep this copy** keeps that file unchecked and marks the other copy for removal. This does not delete anything.
-5. Review the selection and choose a move destination or Recycle Bin. The confirmation lists every affected file and the copy that will be kept.
+## Scan profiles
 
-The first three gallery frames give an overview. Scroll horizontally or choose **More frames** to load additional moments. Click a frame to expand it, then use the arrow keys to navigate.
+| Profile | How it reads videos | Best for | Trade-off |
+| --- | --- | --- | --- |
+| **Quick scan** | Seeks to at most 24 sample points | A fast first pass over a large collection | Can miss trims and edits |
+| **Full scan** | Reads the whole timeline, about one frame per second | More sensitive comparison of trimmed or re-encoded copies | Slower on the first scan |
+| **Edited videos by segments** | Full sampling, then aligns shared sequences in order | Versions with internal cuts or inserted scenes | Slowest; very short scenes can be missed |
+| **Edited videos by segments, quick** | Seeks to at most 160 captures | A faster first pass for edited videos | Coverage and ranges are estimates; short sections can be missed |
 
-Use **Hide comparison** and **Show comparison** beside the selection controls to collapse or restore the preview. The **Matches with** column names each file's matching copy. Exact groups use a shared G identifier, and visual pairs use a shared V identifier. Hover over the cell to see all matching paths and use the comparison selector to review additional matches. Visual pairs are direct matches, not groups of interchangeable files.
+All profiles ignore audio. Each profile keeps its own fingerprint cache, and **Apply** can switch between compatible profiles or change thresholds without decoding again. Moving to a denser profile requires a new scan, which reuses that profile's cache when it exists.
 
-The comparison appears to the right of the table by default, with both copies stacked vertically. Drag the divider to adjust the space. This keeps the full table height available for browsing. Choose **Settings > Preferences > General > Comparison position** to place the comparison below the table instead. Compact previews retain additional frames, expanded images and full paths in tooltips. Narrow windows use scrolling to keep all columns and comparison controls accessible.
+### Thresholds
 
-Drag the border between column headers to change a column's width, or double-click the border to fit its contents. Widths are saved automatically and restored on the next launch, including for columns you hide and show later. Choose **Settings > Preferences > Result columns > Reset column widths**, then **Save**, to restore the original widths without changing which columns are visible.
+- **Minimum visual similarity**: 50% to 99%, default 90%. Lower values produce more candidates to review.
+- **Minimum coverage**: 50% to 100% for the quick and full profiles, 10% to 100% for the segment profiles. The default is 80%. For segment matching, coverage is the matched duration divided by the longer video's duration. For example, 3 shared minutes in a 10-minute video need a coverage of 30% or less.
 
-After choosing **Keep this copy** or **Select for removal**, keyboard focus returns to the table. Use the Up and Down arrows to continue reviewing while keeping all removal checkboxes and keeper choices. The header shows the folder and scan counts once. **Scan details** opens the explanatory text, and progress is visible while work is running. Protected-file and hidden-selection warnings remain visible when relevant.
+## Reviewing results
 
-Choosing a copy to keep clears its removal selection. If you later mark that reference for removal, earlier files that depended on it are kept and an explanatory notice appears. A previously reviewed visual keeper goes straight to the final confirmation. If all direct matches are selected for removal, the warning names the file and the matching paths that need a keeper.
+- **Show files from** switches between the primary folder, the secondary folder or both when comparing two folders.
+- The **Matches with** column names each file's matching copy. Exact groups share a `G` identifier and visual pairs share a `V` identifier. Hover over the cell to see every matching path.
+- **Keep this copy** keeps that file and marks the other copy for removal. It does not delete anything. Keyboard focus returns to the table, so you can keep reviewing with the Up and Down arrows.
+- **Select extra copies** proposes redundant copies in bulk while always keeping a reference. In the segment profiles it only proposes exact duplicates; shared video sections must be selected one by one.
+- The comparison panel sits to the right of the table by default. Drag the divider to resize it, hide it with **Hide comparison**, or move it below the table in **Settings > Preferences > General > Comparison position**.
+- The gallery shows three overview frames first. Scroll horizontally or choose **More frames** for more, and click a frame to enlarge it.
+- Drag column borders to resize columns, or double-click a border to fit its contents. Widths are saved automatically. **Settings > Preferences > Result columns** hides optional columns, restores them or resets their widths.
+- Export the results as an HTML or CSV report at any time.
 
-Open **Settings > Preferences** to configure language, appearance, scan defaults, gallery size and visible result columns. The **Result columns** tab lets you hide optional columns or restore all of them. File names and removal selection remain visible. Changes apply to existing results after saving and are remembered on the next launch. Theme and language changes preserve the active comparison. Primary-folder unlocking is never stored as a default.
+## Safety
 
-## Understanding video matches
+- The primary folder is protected by default. Removing a primary file requires unlocking it explicitly for the current session, and that unlock is never saved.
+- Every move or Recycle Bin action shows a confirmation that lists each affected file and the copy that will be kept.
+- Moves never overwrite existing files.
+- If you mark a reference for removal, the files that depended on it are kept and a notice explains why. If all direct matches of a file are selected, a warning names the file and the paths that need a keeper.
+- File actions require a stable, completed exact scan. If files changed during the scan, scan again before moving anything.
 
-Quick mode seeks to at most 24 sample points instead of decoding the entire video. Coverage is estimated from those samples. It can miss trims and edits that full mode finds. Full mode reads the timeline and retains approximately one frame per second. Both modes ignore audio and present visual candidates for manual review.
+## Languages and appearance
 
-If the quick decoder fails, an alternative FFmpeg reader retries the same sample grid, with a 45-second total limit and a 12-second limit per sample. It does not switch to full-video decoding. If both readers fail, the file remains an error. Embedded cover images are excluded from video analysis and previews. Version 1.2.2 refreshes video metadata and fingerprints once to use the corrected stream selection, while retaining exact-file hashes.
+The interface is available in **English** and **Spanish**. English is the source language, and every interface string has a Spanish translation in [`comparador/locales/es.json`](comparador/locales/es.json). Qt's own dialogs use the bundled Spanish Qt translation when Spanish is selected.
 
-**Video read error** identifies a video that could not be read. **No matches (partial comparison)** means that the video was analyzed and compared with readable videos, while other videos were excluded by read failures. **Comparison incomplete** covers work that remains unfinished. None of these states confirms absence from the whole collection. Only failed or unfinished files appear in the issues filter. Non-video files retain their exact-comparison status when video decoding fails elsewhere. Exported reports include a separate **Comparison notes** column for explanations, keeping actual errors in the error column.
+The default language setting is **System**: Spanish when Windows uses a Spanish locale, and English otherwise. Change it, along with the theme (light, dark or system), scan defaults, gallery size and visible columns, in **Settings > Preferences**. Theme and language changes keep the active comparison. Exported reports use the selected language.
 
-When comparing two folders, secondary no-match results depend on the primary reference files. Read errors in other secondary videos do not make a readable secondary file's comparison incomplete. Confirmed missing non-video files of a different recorded size do not prevent completed video comparisons either. Modified or unreadable primary files, missing primary files of the same size, failed primary videos, unknown directory contents and interrupted scans remain uncertain. File-action safeguards still require a stable, completed exact scan, so rerun the scan after files stop changing before moving selections.
+## Understanding results
 
-FLV inputs are identified by their file signature, including files renamed with another extension. Readers tolerate inconsistent previous-tag size fields using FFmpeg's documented FLV option, without modifying or converting the original files. Existing successful fingerprints remain cached, and failed videos are retried on the next scan.
+Similarity is a fingerprint score, not a probability that two files are interchangeable. Strong crops, watermarks, speed changes, large overlays, reframing and reordered scenes may not match.
 
-Similarity is a fingerprint score, not a probability that two files are interchangeable. Strong crops, watermarks, speed changes and extensive edits may not match. Lowering a threshold reuses existing fingerprints without decoding again. Quick and full fingerprints are cached separately.
+Result states:
 
-Choose **Exact copies and similar videos > Edited videos by segments** for versions with internal cuts or inserted scenes. This profile uses full sampling and independently aligns shared sequences while preserving their order. Coverage is the total matched duration divided by the longer video's duration, without counting the same samples twice. It can be adjusted from 10% to 100% in this profile. The default remains 80%, so lower coverage if only sections are shared. For example, 3 shared minutes in a 10-minute video need coverage of 30% or less. Lower visual similarity can help with mild effects, but large overlays, reframing, speed changes and reordered scenes remain limitations. Candidates always require manual review.
+- **Video read error**: the video could not be read.
+- **No matches (partial comparison)**: the video was analyzed and compared with the readable videos, but other videos failed to read.
+- **Comparison incomplete**: work that is still unfinished.
 
-The first segment scan decodes the timeline and may take longer than quick sampling. It shares the existing full-profile fingerprint cache. **Apply** can switch between full and segment matching or adjust thresholds without decoding again. Switching from quick sampling requires a new scan. Uniform images, repeated stills and isolated matching captures do not establish a matching sequence. Each accepted run needs at least three changing captures, a minimum duration and enough cumulative visual evidence. Weaker similarities need longer sequences to reduce accidental matches. Very brief scenes and subsecond cuts in rapidly changing content may be missed at the one-second sampling interval. Reports and comparison previews include the matched time ranges. Results are labeled **Shared video sections** because other parts can differ. In this profile, **Select extra copies** only proposes exact duplicates. Segment candidates require individual review and explicit selection.
+None of these states confirms that a file is absent from the whole collection. The issues filter only lists failed or unfinished files, and exported reports keep explanations in a separate **Comparison notes** column.
 
-For a faster first pass, choose **Edited videos by segments, quick**. It seeks to at most 160 captures across each video instead of decoding the entire timeline, and bounds the segment comparison grid to the same size. Coverage and matching ranges are estimates. Short sections, cuts between samples and offsets that do not align with the coarser grid can be missed, especially in fast-moving content. Runs require at least three changing captures. A 28-minute video uses a 16-second sampling interval, so a run needs at least 48 seconds of sampled evidence. Use the full segment profile when a quick scan misses expected matches. This is a speed and sensitivity tradeoff, not an equivalent replacement for full analysis.
+<details>
+<summary>More details on video reading and segment matching</summary>
 
-Quick segment fingerprints have their own cache and can also be derived from existing full fingerprints without decoding. Threshold changes and **Apply** reuse the loaded fingerprints. Applying quick segment matching to dense results also needs no decoding. Moving back to a denser profile requires a new scan, which reuses its cache if present. Decoder recovery shares a 60-second budget and never silently switches to full decoding. Both segment profiles use manual review for visual candidates and allow coverage from 10% to 100%.
+- If the quick decoder fails, an alternative FFmpeg reader retries the same sample grid, with a 45-second total limit and 12 seconds per sample. It never switches to full decoding. If both readers fail, the file remains an error. Segment profiles share a 60-second recovery budget.
+- Embedded cover images are excluded from video analysis and previews.
+- When comparing two folders, secondary files with no match depend only on the primary reference files. Read errors in other secondary videos do not make a readable secondary file's comparison incomplete. Modified or unreadable primary files, failed primary videos, unknown directory contents and interrupted scans remain uncertain.
+- FLV files are identified by their file signature, so renamed files are also recognized. Readers tolerate inconsistent previous-tag sizes without changing the original files. Successful fingerprints stay cached, and failed videos are retried on the next scan.
+- Segment matching requires each accepted run to have at least three changing captures, a minimum duration and enough cumulative visual evidence. Weaker similarities need longer sequences. Uniform images, repeated stills and isolated matching captures are rejected. Results are labeled **Shared video sections**, and reports and previews include the matched time ranges.
+- The quick segment profile can be derived from existing full fingerprints without decoding. A 28-minute video uses a 16-second sampling interval, so a run needs at least 48 seconds of sampled evidence. Use the full segment profile when a quick scan misses an expected match.
 
-Minimum visual similarity is adjustable from 50% to 99% in both scan options and preferences. The default remains 90%. Lower values produce more candidates for manual review. Minimum coverage is a separate control, from 50% to 100% for quick and full matching, or 10% to 100% for segment matching.
+</details>
 
 ## Build a portable executable
 
@@ -83,9 +149,7 @@ Minimum visual similarity is adjustable from 50% to 99% in both scan options and
 .\.venv\Scripts\python.exe tools/verify_portable.py --native
 ```
 
-The build includes the application, Python runtime, Qt, PyAV, FFmpeg and FFprobe in a portable folder under `dist/v1.3.6/`. Extract the entire ZIP and run `VideoDuplicateFinder.exe` while keeping `_internal` beside it. The package is checked with a restricted PATH before the ZIP is created.
-
-This repository contains source and synthetic tests only. Local executable packages, media samples, screenshots, reports, caches and preferences are excluded from Git. Dependency notices are described in [THIRD_PARTY.md](THIRD_PARTY.md).
+The build creates a portable folder and ZIP under `dist/v1.3.6/` with the application, its icon, the Python runtime, Qt, PyAV, FFmpeg and FFprobe. `build.py` tests the actual executable with `PATH` restricted to Windows System32 before creating the ZIP. To use the package, extract the entire ZIP and run `VideoDuplicateFinder.exe`, keeping the `_internal` folder beside it.
 
 ## Development
 
@@ -95,4 +159,11 @@ This repository contains source and synthetic tests only. Local executable packa
 .\.venv\Scripts\python.exe tools/verify_ui.py --language en --theme dark
 ```
 
-See [TESTING.md](TESTING.md) for validation details and [PRIVACY.md](PRIVACY.md) for local data handling. The source package keeps its historical `comparador` directory name for import compatibility. English UI strings are the source text, with Spanish translations in `comparador/locales/es.json`.
+- The source package keeps its historical name, `comparador`, for import compatibility.
+- English strings in the code are the source text. Add the Spanish translation of every new string to `comparador/locales/es.json`.
+- All test media is generated during the tests. This repository contains source and synthetic tests only: packages, media samples, screenshots, reports, caches and preferences are excluded from Git.
+- See [TESTING.md](TESTING.md) for validation coverage and visual checks, [CHANGELOG.md](CHANGELOG.md) for release history and [THIRD_PARTY.md](THIRD_PARTY.md) for dependency notices.
+
+## Privacy
+
+Everything runs locally. The application has no telemetry, account login or automatic update check, and it never uploads files, fingerprints, file names or reports. See [PRIVACY.md](PRIVACY.md) for what is stored on the device.

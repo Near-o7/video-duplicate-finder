@@ -16,7 +16,7 @@ from .models import ScanOptions, Cancelled, duration_text, human_size
 from .operations import plan_actions, execute_actions
 from .reports import export_csv, export_html
 from .video import find_similar, thumbnail
-from .appearance import apply_theme, icon, status_color
+from .appearance import apply_theme, app_icon, icon, status_color
 from .settings import load_preferences, save_preferences, RESULT_COLUMNS
 from .i18n import set_language
 from .layout import build_window
@@ -104,7 +104,7 @@ class MainWindow(QMainWindow):
         self.close_pending = False
         self.comparison_sized = False
         self.setWindowTitle(tr('Video Duplicate Finder {p0}', p0=f'{__version__}'))
-        self.setWindowIcon(icon('app'))
+        self.setWindowIcon(app_icon())
         self.resize(1440, 960)
         self.setMinimumSize(1000, 640)
         screen = QApplication.primaryScreen()
@@ -1134,6 +1134,7 @@ def run():
     app = QApplication.instance() or QApplication([])
     app.setApplicationName(tr('Video Duplicate Finder'))
     app.setOrganizationName('ComparadorLocal')
+    app.setWindowIcon(app_icon())
     app.setStyle('Fusion')
     window = MainWindow()
     window.show()
