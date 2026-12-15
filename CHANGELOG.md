@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.7
+
+- Added an application icon for the main window, the taskbar and the Windows executable. The build renders a multi-size .ico from `assets/app-icon.svg`.
+- Rewrote the README with a scan-profile comparison, review and safety guidance, and language details.
+- Added a project guide for contributors and coding agents.
+
 ## 1.3.6
 
 - Added an optional quick segment profile with direct seeks to at most 160 captures. It bounds pair-comparison work and estimates shared ranges while keeping the full segment profile available.
