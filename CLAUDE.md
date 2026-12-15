@@ -33,7 +33,7 @@ The package is named `comparador` for historical import compatibility; do not re
 
 ## Conventions
 
-- Version lives in `comparador/__init__.py` (`__version__`). Each feature release bumps it, adds a `CHANGELOG.md` entry, and updates `README.md`, `TESTING.md` (covered behavior) and any version path such as `dist/v1.3.6/` in the README.
+- Version lives in `comparador/__init__.py` (`__version__`). Each feature release bumps it, adds a `CHANGELOG.md` entry, and updates `README.md`, `TESTING.md` (covered behavior) and any version path such as `dist/v<version>/` in the README, and the `assemblyIdentity` version in `windows.manifest`.
 - Safety rules are product requirements: the primary folder is protected by default, destructive actions always confirm, moves never overwrite, folder paths are never saved as preferences, and uncertain comparisons must never be reported as "no match".
 - Video matches are candidates for manual review; automatic extra-copy selection stays limited to exact copies in segment profiles.
 - Keep the repository public-safe: `tools/audit_public.py` rejects files outside its allowlist and any absolute home path or token. Never commit media, screenshots, reports, caches, `settings.json` or build output. When adding a new top-level file, add it to `ROOT_FILES` in `tools/audit_public.py`.

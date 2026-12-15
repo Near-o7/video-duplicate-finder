@@ -149,7 +149,7 @@ None of these states confirms that a file is absent from the whole collection. T
 .\.venv\Scripts\python.exe tools/verify_portable.py --native
 ```
 
-The build creates a portable folder and ZIP under `dist/v1.3.6/` with the application, its icon, the Python runtime, Qt, PyAV, FFmpeg and FFprobe. `build.py` tests the actual executable with `PATH` restricted to Windows System32 before creating the ZIP. To use the package, extract the entire ZIP and run `VideoDuplicateFinder.exe`, keeping the `_internal` folder beside it.
+The build creates a portable folder and ZIP under `dist/v1.3.7/` with the application, its icon, the Python runtime, Qt, PyAV, FFmpeg and FFprobe. `build.py` tests the actual executable with `PATH` restricted to Windows System32 before creating the ZIP. To use the package, extract the entire ZIP and run `VideoDuplicateFinder.exe`, keeping the `_internal` folder beside it.
 
 ## Development
 
