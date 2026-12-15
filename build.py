@@ -14,6 +14,39 @@ ROOT = Path(__file__).resolve().parent
 APP = "VideoDuplicateFinder"
 
 
+def write_icon(target, sizes=(16, 20, 24, 32, 40, 48, 64, 128, 256)):
+    """Render assets/app-icon.svg into a multi-size Windows .ico with PNG entries."""
+    import struct
+    from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt
+    from PySide6.QtGui import QGuiApplication, QImage, QPainter
+    from PySide6.QtSvg import QSvgRenderer
+    app = QGuiApplication.instance() or QGuiApplication(["build"])
+    renderer = QSvgRenderer(str(ROOT / "assets" / "app-icon.svg"))
+    if not renderer.isValid():
+        raise SystemExit("assets/app-icon.svg could not be rendered.")
+    images = []
+    for size in sizes:
+        image = QImage(size, size, QImage.Format.Format_ARGB32)
+        image.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(image)
+        renderer.render(painter)
+        painter.end()
+        data = QByteArray()
+        buffer = QBuffer(data)
+        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+        image.save(buffer, "PNG")
+        images.append((size, bytes(data)))
+    header = struct.pack("<HHH", 0, 1, len(images))
+    offset = len(header) + 16 * len(images)
+    entries, payload = b"", b""
+    for size, png in images:
+        entries += struct.pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32, len(png), offset + len(payload))
+        payload += png
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(header + entries + payload)
+    return target
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build Video Duplicate Finder for Windows x64")
     parser.add_argument("--ffmpeg-dir", type=Path, help="Directory containing ffmpeg.exe, ffprobe.exe and their DLLs")
@@ -28,7 +61,8 @@ def main():
     command = [sys.executable,"-m","PyInstaller","--noconfirm","--clean","--onedir","--windowed",
                "--name",APP,"--distpath",str(release),"--workpath",str(ROOT/"build"),"--specpath",str(ROOT/"build"),
                "--noupx","--exclude-module","tkinter","--exclude-module","PIL","--exclude-module","PySide6.QtQml","--exclude-module","PySide6.QtQuick",
-               "--manifest",str(ROOT/"windows.manifest"),"--add-data",f"{ROOT/'assets'};assets",
+               "--manifest",str(ROOT/"windows.manifest"),"--icon",str(write_icon(ROOT/"build"/"app-icon.ico")),
+               "--add-data",f"{ROOT/'assets'};assets",
                "--add-data",f"{ROOT/'comparador/locales'};comparador/locales"]
     qt = importlib.metadata.distribution("PySide6-Essentials")
     command += ["--add-data",f"{qt.locate_file('PySide6/translations/qtbase_es.qm')};translations"]
