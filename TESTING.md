@@ -47,6 +47,8 @@ python -m pytest -q
 - Quick segment defaults and the 10% coverage minimum persist. Dense fingerprints can be downsampled without mutation or decoding, separate caches are reused, switching back to dense sampling requires a rescan, and cancellation never starts recovery. An expired shared reader budget never starts more FFmpeg processes.
 - Cached result classification matches the original per-file computation across randomized one- and two-folder results, including file, flag, list and option changes made after the first lookup. The index is built once while nothing changes.
 - Result rows arrive in the current header order, selecting all visible rows keeps every key, and the search box filters after a short pause.
+- A scan that reads files concurrently returns the same digests, errors, metadata, fingerprints, groups, matches and order as a sequential scan, in quick and full profiles. Files are actually read in parallel.
+- Copies with the same content are decoded once. When the first copy fails, the next one is read on its own. Canceling, or an unexpected failure in one file, stops the other workers before the scan returns, and each phase reports its start before any file is read.
 
 Creating symbolic links may be skipped when the Windows account lacks the required permission. All media fixtures are generated for the tests.
 
@@ -74,4 +76,6 @@ Use `tools/benchmark_video.py` to repeat this synthetic extraction benchmark. Qu
 
 For version 1.3.6, another local run on that generated 28:02 video took 1.32 seconds to extract 106 quick segment captures, compared with 22.26 seconds for 1,682 full captures. This measures extraction only, without a collection-wide pair comparison, and does not predict performance or recall on real user videos.
 
-For the result list, a local run with synthetic results containing one read error took 28.53 seconds to fill 4,000 rows before this change and 0.26 seconds after it. With 50,000 rows, filling the list took 4.60 seconds and selecting all visible rows 0.42 seconds. These numbers exclude scanning and depend on the machine.
+For the result list, a local run with synthetic results containing one read error took 28.53 seconds to fill 4,000 rows before the result index and 0.26 seconds after it. With 50,000 rows, filling the list took 4.60 seconds and selecting all visible rows 0.42 seconds. These numbers exclude scanning and depend on the machine.
+
+For concurrent scanning, a local run on a 12-thread processor and an NVMe drive scanned 840 generated files: 24 H.264 videos of 60 to 83 seconds at 640 by 360, 8 exact video copies, four pairs of 256 MB files and 400 pairs of small files. Sequential and concurrent times were 7.45 and 2.51 seconds for exact matching only, 23.4 and 8.2 seconds with the quick profile, 16.1 and 6.2 seconds with the full profile, and 69.9 and 23.1 seconds with the quick segment profile. More than 4 SHA-256 workers or 6 video workers gave little further gain on that machine. Files were in the operating system cache, and mechanical drives were not measured.

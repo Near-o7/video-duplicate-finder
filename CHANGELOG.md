@@ -5,6 +5,9 @@
 - Built the result relationships and reference summaries once per result instead of once per row. Filling the result list with 4,000 files and one read error went from about 28 seconds to under a second in a local run.
 - Any change to a file record, the result or its options invalidates the cached classification, so uncertain comparisons are still never reported as having no matches.
 - Filled the result list in one pass in the current sort order, and filtered by search after a short pause instead of on every key.
+- Scans read several files at once: up to 8 for the quick filter, 4 for SHA-256 and up to 6 videos, depending on the processor. Results, groups and their order are the same as a sequential scan. In a local run with 24 generated videos and 2 GB of exact copies, scans were 2.6 to 3 times faster.
+- Copies with the same content still decode once: the other copies wait for the first one and reuse its fingerprint, or read on their own if it failed.
+- Canceling a scan, or an unexpected error, stops the files still being read before the scan returns.
 
 ## 1.3.7
 
