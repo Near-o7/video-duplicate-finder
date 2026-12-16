@@ -151,3 +151,40 @@ def test_cross_device_verification_failure_preserves_source(tmp_path):
     assert source.exists()
     assert not dest.exists()
     assert not list(tmp_path.glob("*.partial"))
+
+
+def three_copies(roots, tmp_path):
+    a, b = roots
+    (a / "keep").write_bytes(b"same" * 1000)
+    for name in ("one", "two", "three"):
+        (b / name).write_bytes(b"same" * 1000)
+    result = scan(ScanOptions(a, b), cache_path=tmp_path / "c.db")
+    keys = [k for k, f in result.files.items() if f.root == "secondary"]
+    return result, plan_actions(result, keys, "trash")
+
+
+def test_keeper_is_hashed_once_per_batch(roots, tmp_path):
+    import comparador.operations as ops
+    result, actions = three_copies(roots, tmp_path)
+    keeper = result.files[actions[0].keeper].path
+    assert {a.keeper for a in actions} == {actions[0].keeper}
+    with patch.object(ops, "hash_file", wraps=ops.hash_file) as hasher:
+        outcomes = execute_actions(result, actions, "trash", trash_func=lambda path: Path(path).unlink(), log_path=tmp_path / "ops.jsonl")
+    assert all(o["ok"] for o in outcomes)
+    hashed = [c.args[0] for c in hasher.call_args_list]
+    assert hashed.count(keeper) == 1
+    assert len(hashed) == 4
+
+
+def test_keeper_changed_mid_batch_blocks_the_remaining_actions(roots, tmp_path):
+    result, actions = three_copies(roots, tmp_path)
+    keeper = Path(result.files[actions[0].keeper].path)
+    removed = []
+
+    def trash(path):
+        removed.append(path)
+        Path(path).unlink()
+        keeper.write_bytes(b"edit" * 1000)
+    outcomes = execute_actions(result, actions, "trash", trash_func=trash, log_path=tmp_path / "ops.jsonl")
+    assert [o["ok"] for o in outcomes] == [True, False, False]
+    assert len(removed) == 1

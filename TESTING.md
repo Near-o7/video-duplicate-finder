@@ -49,6 +49,9 @@ python -m pytest -q
 - Result rows arrive in the current header order, selecting all visible rows keeps every key, and the search box filters after a short pause.
 - A scan that reads files concurrently returns the same digests, errors, metadata, fingerprints, groups, matches and order as a sequential scan, in quick and full profiles. Files are actually read in parallel.
 - Copies with the same content are decoded once. When the first copy fails, the next one is read on its own. Canceling, or an unexpected failure in one file, stops the other workers before the scan returns, and each phase reports its start before any file is read.
+- Cache writes merge top-level values without reading the entry back, replace a whole value, start over when the file stamp changes or the stored payload is not a JSON object, and keep large integers and floats intact. Writes are grouped, committed after a batch or interval, and committed when a scan is closed or canceled.
+- A file record resolves its path key once and again only if its path changes. FFmpeg lookup skips the current folder, empty and relative PATH entries, reports a missing tool and remembers a found one.
+- A copy to keep is hashed once for several removals in the same batch, and a keeper changed during the batch blocks the remaining actions.
 
 Creating symbolic links may be skipped when the Windows account lacks the required permission. All media fixtures are generated for the tests.
 

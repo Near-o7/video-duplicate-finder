@@ -93,7 +93,13 @@ class FileRecord(_Tracked):
 
     @property
     def key(self):
-        return path_key(Path(self.path))
+        """Resolved once per path: the key identifies the record in its result for its whole life."""
+        cached = self.__dict__.get('_key')
+        if cached is None or cached[0] != self.path:
+            cached = (self.path, path_key(Path(self.path)))
+            # Stored without _Tracked so a lookup never invalidates cached result indexes.
+            object.__setattr__(self, '_key', cached)
+        return cached[1]
 
     @property
     def is_video(self):

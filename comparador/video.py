@@ -3,23 +3,42 @@ from .i18n import tr
 from collections import Counter, defaultdict
 from pathlib import Path
 import bisect
+import functools
 import json
 import math
 import os
-import shutil
 import subprocess
 import sys
 import time
 import numpy as np
 from .models import Cancelled, Match
 
+def search_path(name):
+    """Find an executable in PATH, skipping the current folder and relative entries.
+
+    shutil.which on Windows looks in the current folder first, so an ffmpeg.exe
+    placed next to the scanned media or the working folder could run instead.
+    """
+    filename = f'{name}.exe' if os.name == 'nt' else name
+    for entry in os.environ.get('PATH', '').split(os.pathsep):
+        entry = entry.strip().strip('"')
+        if not entry or not os.path.isabs(entry):
+            continue
+        candidate = Path(entry) / filename
+        if candidate.is_file() and (os.name == 'nt' or os.access(candidate, os.X_OK)):
+            return str(candidate)
+    return None
+
+
+@functools.cache
 def binary(name):
+    """Bundled tools first, then PATH. Found locations are remembered for the session."""
     base = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[1]))
     candidates = [base / 'bin' / f'{name}.exe', base / 'vendor' / 'ffmpeg' / 'bin' / f'{name}.exe']
     for candidate in candidates:
         if candidate.is_file():
             return str(candidate)
-    found = shutil.which(name)
+    found = search_path(name)
     if not found:
         raise RuntimeError(tr('{p0} was not found. Use the complete portable package.', p0=f'{name}'))
     return found
