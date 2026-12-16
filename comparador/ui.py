@@ -83,6 +83,11 @@ class MainWindow(QMainWindow):
         self.column_width_timer.setSingleShot(True)
         self.column_width_timer.setInterval(400)
         self.column_width_timer.timeout.connect(self.persist_column_widths)
+        # Typing filters the table after a short pause instead of on every key.
+        self.search_timer = QTimer(self)
+        self.search_timer.setSingleShot(True)
+        self.search_timer.setInterval(250)
+        self.search_timer.timeout.connect(self.populate)
         set_language(self.preferences.language)
         for filename in ('segoeui.ttf', 'segoeuib.ttf', 'seguisb.ttf'):
             font = Path(os.environ.get('WINDIR', 'C:/Windows')) / 'Fonts' / filename
@@ -489,21 +494,23 @@ class MainWindow(QMainWindow):
         return list(self.checked_keys)
 
     def populate(self, *_):
+        self.search_timer.stop()
         if not self.result:
             return
         result = self.result
         checked = self.checked_keys
         search = self.search.text().casefold()
         filter_index = self.view_filter.currentData()
-        self.table.blockSignals(True)
-        self.table.setSortingEnabled(False)
-        self.table.setRowCount(0)
+        scope = self.scope_filter.currentData()
         groups = {k: n + 1 for n, g in enumerate(result.exact_groups) for k in g}
         self.visual_pair_ids = {id(match): f'V{n:03d}' for n, match in enumerate(result.similar_matches, 1)}
+        incomplete_detail = tr('This file was read, but other errors prevent completing the comparison. Review Issues. No absence is confirmed.')
+        check_tooltip = tr('Checked files are selected for removal. A highlighted row only opens the comparison.')
+        colors = {}
+        rows = []
         for key, f in result.files.items():
             if not f.active or search not in f.path.casefold():
                 continue
-            scope = self.scope_filter.currentData()
             if scope == 1 and f.root != 'primary' or (scope == 2 and f.root != 'secondary'):
                 continue
             peers = result.exact_peers(key)
@@ -526,15 +533,11 @@ class MainWindow(QMainWindow):
                     continue
             if filter_index == 7 and (not (f.error or f.video_error or (classification == 'Error or pending' and result.display_status(key) != 'No matches (partial comparison)'))):
                 continue
-            row = self.table.rowCount()
-            self.table.insertRow(row)
-            check = SortItem('')
-            check.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsSelectable)
-            check.setCheckState(Qt.CheckState.Checked if key in checked else Qt.CheckState.Unchecked)
-            check.setData(Qt.ItemDataRole.UserRole, key)
-            self.table.setItem(row, 0, check)
+            rows.append((key, f, peers, visual, classification))
+        prepared = []
+        for key, f, peers, visual, classification in rows:
             best = max((m for _, m in visual), key=lambda m: (m.coverage, m.similarity), default=None)
-            name = Path(f.path).name
+            name = os.path.basename(f.path)
             relations = []
             relation_count = len(peers) + len(visual)
             # Keep row tooltips bounded even for groups with thousands of copies.
@@ -542,7 +545,7 @@ class MainWindow(QMainWindow):
                 relations.append((f'G{groups[key]:03d}', peer))
             for peer, match in visual[:20 - len(relations)]:
                 relations.append((self.visual_pair_ids[id(match)], peer))
-            match_text = f'{relations[0][0]}: {Path(relations[0][1].path).name}' if relations else tr('No matches')
+            match_text = f'{relations[0][0]}: {os.path.basename(relations[0][1].path)}' if relations else tr('No matches')
             if relation_count > 1:
                 match_text += tr(' (+{count} more)', count=relation_count - 1)
             match_tooltip = '\n\n'.join(f'{pair}: {peer.path}' for pair, peer in relations)
@@ -553,16 +556,43 @@ class MainWindow(QMainWindow):
             display_status = {'No matches detected': tr('No matches'), 'Error or pending': tr('Error or pending')}.get(status, status)
             values = [name, match_text, self.file_location(f), human_size(f.size), duration_text(f.metadata.get('duration')), resolution, display_status, f'{best.similarity:.0f}% / {best.coverage:.0f}%' if best else 'N/A']
             sorts = [name.casefold(), match_text.casefold(), f.root, f.size, f.metadata.get('duration', 0), f.metadata.get('width', 0) * f.metadata.get('height', 0), classification, best.similarity if best else 0]
-            for col, (text, sort) in enumerate(zip(values, sorts), 1):
+            detail = f.error or f.video_error or result.comparison_note(key) or (incomplete_detail if status == 'Comparison incomplete' else '')
+            row_tooltip = f.path + '\n' + tr(status) + ('\n' + detail if detail else '')
+            tooltips = [match_tooltip if col == 2 and relations else row_tooltip for col in range(1, len(values) + 1)]
+            if classification not in colors:
+                colors[classification] = status_color(classification)
+            prepared.append((key, values, sorts, tooltips, colors[classification]))
+        # Insert rows in the order the header requests. Qt then moves no rows,
+        # and later checkbox changes keep constant-time item lookups. Rows that
+        # Qt sorts itself make each later item change search the whole table.
+        header = self.table.horizontalHeader()
+        sort_column, sort_order = header.sortIndicatorSection(), header.sortIndicatorOrder()
+        if 1 <= sort_column <= len(RESULT_COLUMNS) - 1:
+            prepared.sort(key=lambda entry: entry[2][sort_column - 1], reverse=sort_order == Qt.SortOrder.DescendingOrder)
+        self.table.blockSignals(True)
+        self.table.setUpdatesEnabled(False)
+        self.table.setSortingEnabled(False)
+        self.table.setRowCount(0)
+        # Size the table once. Inserting rows one at a time re-lays out the view.
+        self.table.setRowCount(len(prepared))
+        check_flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsSelectable
+        for row, (key, values, sorts, tooltips, color) in enumerate(prepared):
+            check = SortItem('')
+            check.setFlags(check_flags)
+            check.setCheckState(Qt.CheckState.Checked if key in checked else Qt.CheckState.Unchecked)
+            check.setData(Qt.ItemDataRole.UserRole, key)
+            check.setToolTip(check_tooltip)
+            self.table.setItem(row, 0, check)
+            for col, (text, sort, tooltip) in enumerate(zip(values, sorts, tooltips), 1):
                 item = SortItem(text)
                 item.setData(Qt.ItemDataRole.UserRole + 1, sort)
-                detail = f.error or f.video_error or result.comparison_note(key) or (tr('This file was read, but other errors prevent completing the comparison. Review Issues. No absence is confirmed.') if status == 'Comparison incomplete' else '')
-                item.setToolTip(match_tooltip if col == 2 and relations else f.path + '\n' + tr(status) + ('\n' + detail if detail else ''))
+                item.setToolTip(tooltip)
                 if col == 7:
                     item.setText(tr(text))
-                    item.setForeground(status_color(classification))
+                    item.setForeground(color)
                 self.table.setItem(row, col, item)
         self.table.setSortingEnabled(True)
+        self.table.setUpdatesEnabled(True)
         self.table.blockSignals(False)
         self.update_actions()
         self.comparison_toggle.setEnabled(bool(self.table.rowCount()))
@@ -625,7 +655,6 @@ class MainWindow(QMainWindow):
         for item in [self.table.item(row, 0) for row in range(self.table.rowCount())]:
             key = item.data(Qt.ItemDataRole.UserRole)
             item.setText(tr('Remove') if key in self.checked_keys else tr('Keep') if key in keepers else '')
-            item.setToolTip(tr('Checked files are selected for removal. A highlighted row only opens the comparison.'))
         self.table.blockSignals(False)
         self.update_preview_decisions()
 

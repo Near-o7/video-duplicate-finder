@@ -170,7 +170,7 @@ def build_window(w):
     w.search = QLineEdit()
     w.search.setPlaceholderText(tr('Search name or path'))
     w.search.setClearButtonEnabled(True)
-    w.search.textChanged.connect(w.populate)
+    w.search.textChanged.connect(lambda _: w.search_timer.start())
     filters.addWidget(w.search, 1)
     main.addLayout(filters)
     selection = QHBoxLayout()

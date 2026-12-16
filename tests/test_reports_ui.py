@@ -48,7 +48,9 @@ def test_gui_filter_selection_and_protection(qtbot, roots, tmp_path):
     assert window.table.rowCount() == 0
     window.view_filter.setCurrentIndex(0)
     window.search.setText("copia")
-    assert window.table.rowCount() == 1
+    # Typing waits for a short pause before filtering a possibly large table.
+    assert window.search_timer.isActive()
+    qtbot.waitUntil(lambda: window.table.rowCount() == 1, timeout=2000)
     qtbot.waitUntil(lambda: not window.jobs, timeout=5000)
 
 

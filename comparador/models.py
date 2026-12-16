@@ -1,9 +1,11 @@
 from __future__ import annotations
 from .i18n import tr
 from .limits import MIN_SIMILARITY, MAX_SIMILARITY
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 import os
+import threading
 import time
 VIDEO_EXTENSIONS = {'.mp4', '.mkv', '.avi', '.mov', '.m4v', '.webm', '.wmv', '.mpg', '.mpeg', '.mts', '.m2ts', '.ts', '.flv', '.3gp', '.vob', '.ogv'}
 
@@ -13,8 +15,40 @@ class Cancelled(Exception):
 def path_key(path: Path) -> str:
     return os.path.normcase(str(path.resolve()))
 
+
+_state_lock = threading.Lock()
+_state_version = 0
+
+
+def _state_changed():
+    global _state_version
+    with _state_lock:
+        _state_version += 1
+
+
+def state_version():
+    """A counter that advances whenever any tracked result object changes."""
+    with _state_lock:
+        return _state_version
+
+
+class _Tracked:
+    """Attribute assignments invalidate every cached result index.
+
+    Classification decides whether a file may be reported as missing, so a
+    stale cache would be a safety defect. Tracking every assignment, instead
+    of relying on callers to invalidate, keeps cached answers identical to a
+    fresh computation. Lists are covered by identity and length checks in
+    ScanResult; groups inside exact_groups are treated as immutable.
+    """
+
+    def __setattr__(self, name, value):
+        object.__setattr__(self, name, value)
+        _state_changed()
+
+
 @dataclass
-class ScanOptions:
+class ScanOptions(_Tracked):
     primary: Path
     secondary: Path | None = None
     recursive: bool = True
@@ -41,7 +75,7 @@ class ScanOptions:
             raise ValueError(tr('Unknown video profile.'))
 
 @dataclass
-class FileRecord:
+class FileRecord(_Tracked):
     path: str
     root: str
     relative: str
@@ -63,7 +97,7 @@ class FileRecord:
 
     @property
     def is_video(self):
-        return Path(self.path).suffix.lower() in VIDEO_EXTENSIONS
+        return os.path.splitext(self.path)[1].lower() in VIDEO_EXTENSIONS
 
     def unchanged(self) -> bool:
         try:
@@ -76,7 +110,7 @@ class FileRecord:
             return False
 
 @dataclass
-class Match:
+class Match(_Tracked):
     a: str
     b: str
     kind: str
@@ -85,8 +119,66 @@ class Match:
     spans: list = field(default_factory=list)
     estimated: bool = False
 
+class _ReferencePool:
+    """Aggregates over active reference files for completion checks."""
+
+    def __init__(self):
+        self.present_errors = 0
+        self.missing_errors = Counter()
+        self.failed_videos = 0
+
+    @staticmethod
+    def contribution(record):
+        error = bool(record.error)
+        return (error and not record.missing, record.size if error and record.missing else None,
+                record.is_video and bool(record.error or record.video_error or not record.fingerprint))
+
+    def add(self, record):
+        present, missing_size, failed_video = self.contribution(record)
+        self.present_errors += present
+        if missing_size is not None:
+            self.missing_errors[missing_size] += 1
+        self.failed_videos += failed_video
+
+    def uncertain_exact_reference(self, record, own):
+        """Any other reference with an error that may hide an exact copy of record."""
+        count = self.present_errors + self.missing_errors.get(record.size, 0)
+        if own:
+            present, missing_size, _ = self.contribution(record)
+            count -= present + (missing_size == record.size)
+        return count > 0
+
+    def failed_video_reference(self, record, own):
+        count = self.failed_videos - (own and self.contribution(record)[2])
+        return count > 0
+
+
+class _ResultIndex:
+    """Per-key lookups built once in linear time instead of once per row."""
+
+    def __init__(self, result):
+        self.exact = {}
+        for group in result.exact_groups:
+            for key in group:
+                self.exact.setdefault(key, group)
+        self.visual = defaultdict(list)
+        for match in result.similar_matches:
+            self.visual[match.a].append(match)
+            if match.b != match.a:
+                self.visual[match.b].append(match)
+        self.all_references = _ReferencePool()
+        self.primary_references = _ReferencePool()
+        for record in result.files.values():
+            if record.active:
+                self.all_references.add(record)
+                if record.root == 'primary':
+                    self.primary_references.add(record)
+        self.classification = {}
+        self.complete = {}
+
+
 @dataclass
-class ScanResult:
+class ScanResult(_Tracked):
     options: ScanOptions
     files: dict[str, FileRecord] = field(default_factory=dict)
     exact_groups: list[list[str]] = field(default_factory=list)
@@ -98,16 +190,34 @@ class ScanResult:
     comparison_finished: bool = False
     created: float = field(default_factory=time.time)
 
+    def _index(self):
+        # Capture the version before reading, so a change during the build
+        # forces another build on the next call.
+        signature = (state_version(), len(self.files), len(self.exact_groups), len(self.similar_matches), len(self.errors))
+        cached = self.__dict__.get('_cached_index')
+        if (cached and cached[0] == signature and cached[1] is self.files and cached[2] is self.exact_groups
+                and cached[3] is self.similar_matches):
+            return cached[4]
+        index = _ResultIndex(self)
+        # object.__setattr__ keeps the cache itself from advancing the version.
+        object.__setattr__(self, '_cached_index', (signature, self.files, self.exact_groups, self.similar_matches, index))
+        return index
+
     def exact_peers(self, key):
-        for group in self.exact_groups:
-            if key in group:
-                return [self.files[k] for k in group if k != key and self.files[k].active]
-        return []
+        group = self._index().exact.get(key, ())
+        return [self.files[k] for k in group if k != key and self.files[k].active]
 
     def visual_peers(self, key):
-        return [(self.files[m.b if m.a == key else m.a], m) for m in self.similar_matches if key in (m.a, m.b) and self.files[m.a].active and self.files[m.b].active]
+        return [(self.files[m.b if m.a == key else m.a], m) for m in self._index().visual.get(key, ()) if self.files[m.a].active and self.files[m.b].active]
 
     def classification(self, key):
+        index = self._index()
+        status = index.classification.get(key)
+        if status is None:
+            status = index.classification[key] = self._classify(key)
+        return status
+
+    def _classify(self, key):
         f = self.files[key]
         if not f.active:
             return 'Removed'
@@ -128,6 +238,13 @@ class ScanResult:
 
     def comparison_complete_for(self, key):
         """A secondary file needs readable primary references, not other secondary files."""
+        index = self._index()
+        complete = index.complete.get(key)
+        if complete is None:
+            complete = index.complete[key] = self._comparison_complete(key, index)
+        return complete
+
+    def _comparison_complete(self, key, index):
         record = self.files[key]
         if self.cancelled or record.error or not record.active:
             return False
@@ -136,19 +253,22 @@ class ScanResult:
                 return True
             if self.video_complete and not record.video_error and record.fingerprint:
                 return True
-        references = [r for k, r in self.files.items() if k != key and r.active and
-                      (not self.options.secondary or record.root != 'secondary' or r.root == 'primary')]
+        # References are the other active files, or only active primary files
+        # for a secondary file when two folders are compared.
+        primary_only = bool(self.options.secondary) and record.root == 'secondary'
+        pool = index.primary_references if primary_only else index.all_references
+        own = record.active and (not primary_only or record.root == 'primary')
         if not self.exact_complete:
             if not self.comparison_finished or self.errors:
                 return False
             # Extensions never establish exact equality. Even an unreadable image
             # remains an uncertain exact reference when its recorded size matches.
-            if any(r.error and (r.size == record.size or not r.missing) for r in references):
+            if pool.uncertain_exact_reference(record, own):
                 return False
         if self.options.similar and record.is_video:
             if record.video_error or not record.fingerprint or not (self.video_complete or self.comparison_finished):
                 return False
-            if not self.video_complete and any(r.is_video and (r.error or r.video_error or not r.fingerprint) for r in references):
+            if not self.video_complete and pool.failed_video_reference(record, own):
                 return False
         return True
 
