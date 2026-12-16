@@ -45,6 +45,8 @@ python -m pytest -q
 - Quick segment sampling is bounded to 160 captures across the timeline. Real direct-seek and fallback readers detect a generated video with two internal cuts, and exports label coverage and ranges as estimates.
 - Different sampling intervals align on a common coarser grid without double counting. Unrelated content, short intros, reversed sequences, black frames and stills are rejected. Ordinary quick fingerprints are not accepted as segment evidence.
 - Quick segment defaults and the 10% coverage minimum persist. Dense fingerprints can be downsampled without mutation or decoding, separate caches are reused, switching back to dense sampling requires a rescan, and cancellation never starts recovery. An expired shared reader budget never starts more FFmpeg processes.
+- Cached result classification matches the original per-file computation across randomized one- and two-folder results, including file, flag, list and option changes made after the first lookup. The index is built once while nothing changes.
+- Result rows arrive in the current header order, selecting all visible rows keeps every key, and the search box filters after a short pause.
 
 Creating symbolic links may be skipped when the Windows account lacks the required permission. All media fixtures are generated for the tests.
 
@@ -71,3 +73,5 @@ A generated H.264 MP4 lasting 28 minutes and 2 seconds at 1280 by 720 was used t
 Use `tools/benchmark_video.py` to repeat this synthetic extraction benchmark. Quick mode trades recall for speed. Full mode remains available for a more sensitive comparison.
 
 For version 1.3.6, another local run on that generated 28:02 video took 1.32 seconds to extract 106 quick segment captures, compared with 22.26 seconds for 1,682 full captures. This measures extraction only, without a collection-wide pair comparison, and does not predict performance or recall on real user videos.
+
+For the result list, a local run with synthetic results containing one read error took 28.53 seconds to fill 4,000 rows before this change and 0.26 seconds after it. With 50,000 rows, filling the list took 4.60 seconds and selecting all visible rows 0.42 seconds. These numbers exclude scanning and depend on the machine.
