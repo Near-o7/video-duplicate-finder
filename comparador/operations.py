@@ -128,6 +128,9 @@ def execute_actions(result, actions, kind, cancel=None, progress=None, trash_fun
     progress = progress or (lambda *args: None)
     trash_func = trash_func or send2trash
     outcomes = []
+    # Keeper digests verified earlier in this batch. A keeper is only reused while
+    # its size, time and identity still match the scan, and is checked again below.
+    verified_keepers = {}
     protected_keepers = {a.keeper for a in actions if a.keeper}
     if protected_keepers & {a.key for a in actions}:
         raise ValueError(tr('A copy to keep is also selected for removal.'))
@@ -147,13 +150,14 @@ def execute_actions(result, actions, kind, cancel=None, progress=None, trash_fun
                 outcome['keeper'] = keeper.path
                 if not keeper.active or not keeper.unchanged():
                     raise ValueError(tr('The reference copy changed or disappeared.'))
-                keeper_digest = hash_file(keeper.path, cancel)
+                keeper_digest = verified_keepers.get(action.keeper) or hash_file(keeper.path, cancel)
                 if keeper.digest and keeper_digest != keeper.digest:
                     raise ValueError(tr("The reference copy's content changed."))
                 if result.exact_peers(action.key) and source_digest != keeper_digest:
                     raise ValueError(tr('The files are no longer exact copies.'))
                 if not record.unchanged() or not keeper.unchanged():
                     raise ValueError(tr('A file changed during verification.'))
+                verified_keepers[action.keeper] = keeper_digest
             if not record.unchanged():
                 raise ValueError(tr('The file changed during verification.'))
             cancel_check(cancel)

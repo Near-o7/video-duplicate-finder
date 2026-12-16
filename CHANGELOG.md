@@ -8,6 +8,10 @@
 - Scans read several files at once: up to 8 for the quick filter, 4 for SHA-256 and up to 6 videos, depending on the processor. Results, groups and their order are the same as a sequential scan. In a local run with 24 generated videos and 2 GB of exact copies, scans were 2.6 to 3 times faster.
 - Copies with the same content still decode once: the other copies wait for the first one and reuse its fingerprint, or read on their own if it failed.
 - Canceling a scan, or an unexpected error, stops the files still being read before the scan returns.
+- The fingerprint cache writes in batches of up to 200 entries or every 2 seconds, and commits the rest when a scan ends or is canceled. It merges new values inside SQLite instead of reading and decoding the entry again. In a local run, 2,000 hash entries took 0.02 seconds instead of 0.99, and 2,000 video entries 0.94 seconds instead of 1.65. An entry that is not a JSON object is now ignored instead of failing.
+- Each file's resolved path key is computed once instead of on every lookup, about 137 microseconds each in a local run.
+- FFmpeg and FFprobe are located once per session. The PATH search now skips the current folder and relative entries, so an `ffmpeg.exe` placed in the working folder is never run instead of the installed one.
+- A copy to keep is hashed once per batch of moves or removals instead of once per selected copy. It is hashed again if its size, time or identity no longer match the scan, and every action still rechecks them before acting.
 
 ## 1.3.7
 
