@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.0
 
 - Built the result relationships and reference summaries once per result instead of once per row. Filling the result list with 4,000 files and one read error went from about 28 seconds to under a second in a local run.
 - Any change to a file record, the result or its options invalidates the cached classification, so uncertain comparisons are still never reported as having no matches.
