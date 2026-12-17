@@ -13,6 +13,11 @@ import numpy as np
 from .models import Match
 from .video import cancel_check, sparse_segment_fingerprint
 
+# Distance matrices up to this many cells (one byte each) are kept for the run search.
+MATRIX_LIMIT = 16_000_000
+# Cells per block while screening, bounding the temporary 64-bit XOR matrix.
+BLOCK_CELLS = 2_000_000
+
 
 def compare_fast_segments(a, b, similarity, coverage, cancel):
     """Conservative ordered runs on a bounded grid. Coverage is an estimate.
@@ -66,18 +71,29 @@ def _compare_segments(a, b, similarity, coverage, cancel, estimated=False):
     lengths = np.zeros(len(hb), dtype=np.int32)
     totals = np.zeros(len(hb), dtype=float)
     limit = (1 - similarity / 100) * 63 + 1e-8
-    distances_matrix = None
-    if estimated:
-        # This profile has at most 160 captures per timeline. A small vectorized
-        # screen rejects pairs unable to reach coverage before the run search.
-        values_a = np.array([h if h is not None else 0 for h in ha], dtype=np.uint64)
-        valid_a = np.array([h is not None for h in ha])
-        distances_matrix = np.bitwise_count(values_a[:, None] ^ values_b[None, :])
-        possible = (distances_matrix <= limit) & valid_a[:, None] & valid_b[None, :]
-        upper_seconds = min(possible.any(axis=1).sum() * step, possible.any(axis=0).sum() * step,
-                            duration_a, duration_b)
-        if upper_seconds * 100 / longest + 1e-8 < coverage:
-            return None
+    values_a = np.array([h if h is not None else 0 for h in ha], dtype=np.uint64)
+    valid_a = np.array([h is not None for h in ha])
+    # Coverage screen. Runs are disjoint on both timelines and every row of a run
+    # has a hit, so covered seconds never exceed the seconds of either timeline
+    # that have any hit. Pairs unable to reach coverage stop before the run
+    # search. A small matrix is kept and reused by the run search below.
+    keep = len(ha) * len(hb) <= MATRIX_LIMIT
+    distances_matrix = np.empty((len(ha), len(hb)), dtype=np.uint8) if keep else None
+    rows_hit = np.zeros(len(ha), dtype=bool)
+    columns_hit = np.zeros(len(hb), dtype=bool)
+    block = max(1, BLOCK_CELLS // max(1, len(hb)))
+    for r in range(0, len(ha), block):
+        cancel_check(cancel)
+        distances = np.bitwise_count(values_a[r:r + block, None] ^ values_b[None, :])
+        if keep:
+            distances_matrix[r:r + block] = distances
+        possible = (distances <= limit) & valid_a[r:r + block, None] & valid_b[None, :]
+        rows_hit[r:r + block] = possible.any(axis=1)
+        columns_hit |= possible.any(axis=0)
+    upper_seconds = min(rows_hit.sum() * step, columns_hit.sum() * step, duration_a, duration_b)
+    # The margin keeps rounding in the summed run seconds from ever exceeding the bound.
+    if upper_seconds * 100 / longest + 1e-6 < coverage:
+        return None
     evidence_floor = math.log(max(1, len(ha) * len(hb)) * 1000)
     runs = []
 
