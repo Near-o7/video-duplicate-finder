@@ -313,6 +313,70 @@ def compare_pair(a, b, similarity, coverage, cancel):
                 best = match
     return best
 
+def _band_layout(limit):
+    """Split 63 bits into floor(limit) + 1 contiguous bands."""
+    count = min(63, int(limit) + 1)
+    widths = [63 // count + (1 if k < 63 % count else 0) for k in range(count)]
+    shifts = [sum(widths[:k]) for k in range(count)]
+    return list(zip(shifts, widths))
+
+
+def close_hash_owners(hash_sets, limit, cancel=None):
+    """Owner pairs (j, i), j < i, with at least one pair of hashes within `limit` bits.
+
+    Two 63-bit hashes that differ in at most floor(limit) bits agree exactly on
+    at least one of floor(limit) + 1 disjoint bands, so only hashes that share a
+    band value are compared. The result is exact, not an approximation.
+    """
+    owners = np.concatenate([np.full(len(s), i, dtype=np.int64) for i, s in enumerate(hash_sets)] or [np.zeros(0, np.int64)])
+    values = np.concatenate([np.fromiter(s, dtype=np.uint64, count=len(s)) for s in hash_sets] or [np.zeros(0, np.uint64)])
+    width_owners = max(1, len(hash_sets))
+    found = set()
+
+    def collect(first, second, close):
+        pairs = np.unique(first[close] * width_owners + second[close])
+        found.update(pairs.tolist())
+
+    for shift, width in _band_layout(limit):
+        cancel_check(cancel)
+        keys = (values >> np.uint64(shift)) & np.uint64((1 << width) - 1)
+        order = np.lexsort((owners, keys))
+        k, o, v = keys[order], owners[order], values[order]
+        if not len(k):
+            continue
+        starts = np.flatnonzero(np.r_[True, k[1:] != k[:-1]])
+        ends = np.r_[starts[1:], len(k)]
+        # Sorted by owner inside each group: a group with one owner has nothing to compare.
+        multi = o[starts] != o[ends - 1]
+        starts, ends = starts[multi], ends[multi]
+        sizes = ends - starts
+        small = sizes <= 16
+        # Small groups: compare each position with the following ones, all groups at once.
+        group_of = np.repeat(np.arange(int(small.sum())), sizes[small])
+        index = np.concatenate([np.arange(a, b) for a, b in zip(starts[small], ends[small])] or [np.zeros(0, np.int64)])
+        if len(index):
+            position = index - starts[small][group_of]
+            size = sizes[small][group_of]
+            for offset in range(1, int(sizes[small].max())):
+                cancel_check(cancel)
+                a = index[position + offset < size]
+                b = a + offset
+                close = (o[a] < o[b]) & (np.bitwise_count(v[a] ^ v[b]) <= limit)
+                collect(o[a], o[b], close)
+        # Large groups: bounded blocks of the pairwise distance matrix.
+        for a, b in zip(starts[~small], ends[~small]):
+            cancel_check(cancel)
+            gv, go = v[a:b], o[a:b]
+            rows = max(1, 4_000_000 // len(gv))
+            for r in range(0, len(gv), rows):
+                # Close hashes are rare, so owners are checked only on the sparse result.
+                first, second = np.nonzero(np.bitwise_count(gv[r:r + rows, None] ^ gv[None, :]) <= limit)
+                first = go[r:r + rows][first]
+                second = go[second]
+                collect(first, second, first < second)
+    return sorted(divmod(pair, width_owners) for pair in found)
+
+
 def find_similar(records, similarity, coverage, cancel, progress=None, mode='full'):
     if mode not in ('fast', 'full', 'segments', 'segments_fast'):
         raise ValueError(tr('Unknown video profile.'))
@@ -331,26 +395,16 @@ def find_similar(records, similarity, coverage, cancel, progress=None, mode='ful
     eligible = [f for f in records if f.active and f.fingerprint and (not f.error) and (not f.video_error)]
     eligible.sort(key=lambda f: f.metadata['duration'])
     durations = [f.metadata['duration'] for f in eligible]
-    visual_index = defaultdict(dict)
     candidates = set()
-    for i, f in enumerate(eligible):
-        cancel_check(cancel)
-        if similarity >= 90:
-            neighbors = set()
-            for h in f.fingerprint['hashes']:
-                cancel_check(cancel)
-                if h is not None:
-                    for band in _bands(h):
-                        for indexed_hash, owners in visual_index.get(band, {}).items():
-                            if (h ^ indexed_hash).bit_count() <= (1 - similarity / 100) * 63:
-                                neighbors.update(owners)
-            for j in neighbors:
-                if durations[j] / durations[i] * 100 + 0.01 >= coverage:
-                    candidates.add((j, i))
-            for h in set(f.fingerprint['hashes']) - {None}:
-                for band in _bands(h):
-                    visual_index[band].setdefault(h, set()).add(i)
-        else:
+    if similarity >= 90:
+        # Only videos sharing at least one hash within the limit can match.
+        hash_sets = [set(f.fingerprint['hashes']) - {None} for f in eligible]
+        for j, i in close_hash_owners(hash_sets, (1 - similarity / 100) * 63, cancel):
+            if durations[j] / durations[i] * 100 + 0.01 >= coverage:
+                candidates.add((j, i))
+    else:
+        for i in range(len(eligible)):
+            cancel_check(cancel)
             lo = bisect.bisect_left(durations, durations[i] * coverage / 100, 0, i)
             candidates.update(((j, i) for j in range(lo, i)))
     matches = []
