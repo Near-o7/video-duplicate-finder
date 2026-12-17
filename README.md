@@ -110,7 +110,7 @@ All profiles ignore audio. Each profile keeps its own fingerprint cache, and **A
 - Every move or Recycle Bin action shows a confirmation that lists each affected file and the copy that will be kept.
 - Moves never overwrite existing files.
 - If you mark a reference for removal, the files that depended on it are kept and a notice explains why. If all direct matches of a file are selected, a warning names the file and the paths that need a keeper.
-- File actions require a stable, completed exact scan. If files changed during the scan, scan again before moving anything.
+- File actions require a completed scan. A file that could not be read, or that changed during the scan, cannot be moved or removed, but it no longer blocks actions on other files. Right before acting, each action checks again with SHA-256 the selected file and the copy that will be kept.
 
 ## Languages and appearance
 

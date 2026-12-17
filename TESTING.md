@@ -52,6 +52,7 @@ python -m pytest -q
 - Cache writes merge top-level values without reading the entry back, replace a whole value, start over when the file stamp changes or the stored payload is not a JSON object, and keep large integers and floats intact. Writes are grouped, committed after a batch or interval, and committed when a scan is closed or canceled.
 - A file record resolves its path key once and again only if its path changes. FFmpeg lookup skips the current folder, empty and relative PATH entries, reports a missing tool and remembers a found one.
 - A copy to keep is hashed once for several removals in the same batch, and a keeper changed during the batch blocks the remaining actions.
+- An unrelated unreadable file or hard link leaves a verified exact group available for removal, while the unreadable file itself, its unconfirmed same-size twin (removal) and a copy to keep with a read error are refused. Canceled and unfinished scans block every action, and the window enables actions with a read-error note or disables them with the blocked note.
 
 Creating symbolic links may be skipped when the Windows account lacks the required permission. All media fixtures are generated for the tests.
 

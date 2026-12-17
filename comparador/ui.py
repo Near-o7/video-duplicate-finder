@@ -13,7 +13,7 @@ from . import __version__
 from .cache import data_dir
 from .engine import scan
 from .models import ScanOptions, Cancelled, duration_text, human_size
-from .operations import plan_actions, execute_actions
+from .operations import actions_available, plan_actions, execute_actions
 from .reports import export_csv, export_html
 from .video import find_similar, thumbnail
 from .appearance import apply_theme, app_icon, icon, status_color
@@ -622,7 +622,9 @@ class MainWindow(QMainWindow):
         primary = sum((f.root == 'primary' for f in records))
         secondary = count - primary
         self.selected_label.setText(tr('{p0} selected', p0=f'{count}') + (tr(', {p0}', p0=f'{human_size(sum((f.size for f in records)))}') if count else ''))
-        enabled = bool(count and self.result and self.result.exact_complete and (not self.result.cancelled) and (not self.worker))
+        ready = bool(self.result and actions_available(self.result))
+        partial = bool(ready and not self.result.exact_complete)
+        enabled = bool(count and ready and (not self.worker))
         protected = bool(primary and self.result and self.result.options.secondary and (not self.unlock.isChecked()))
         if protected:
             enabled = False
@@ -639,17 +641,19 @@ class MainWindow(QMainWindow):
             hint = tr('A scan or file operation is running. You can cancel pending work.')
         elif protected:
             hint = tr('{p0} selected primary files are protected. Uncheck them or allow primary file removal.', p0=f'{primary}')
-        elif count and self.result and (not self.result.exact_complete):
+        elif count and self.result and not ready:
             hint = tr('File actions are blocked because reading is incomplete. Review the issues and scan again.')
         elif count:
             hint = (tr('Selected files: {p0} secondary and {p1} primary.', p0=f'{secondary}', p1=f'{primary}') if two else tr('You are managing {p0} files in this folder.', p0=f'{count}')) + tr(' You will be asked to confirm before files are removed.')
+            if partial:
+                hint += tr(' Files with read errors cannot be moved or removed.')
         else:
             hint = tr('Select extra copies keeps references. Select all marks every visible file.')
         hidden = len(self.checked_keys - set(self.visible_keys()))
         if hidden:
             hint += tr(' {p0} selected files are outside the current filter.', p0=f'{hidden}')
         self.selection_hint.setText(hint)
-        self.selection_hint.setVisible(bool(protected or hidden or (count and self.result and not self.result.exact_complete)))
+        self.selection_hint.setVisible(bool(protected or hidden or (count and self.result and (not ready or partial))))
         keepers = {keeper for key, keeper in self.preferred_keepers.items() if key in self.checked_keys and keeper not in self.checked_keys}
         self.table.blockSignals(True)
         for item in [self.table.item(row, 0) for row in range(self.table.rowCount())]:

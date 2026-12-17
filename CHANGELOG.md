@@ -12,6 +12,7 @@
 - Each file's resolved path key is computed once instead of on every lookup, about 137 microseconds each in a local run.
 - FFmpeg and FFprobe are located once per session. The PATH search now skips the current folder and relative entries, so an `ffmpeg.exe` placed in the working folder is never run instead of the installed one.
 - A copy to keep is hashed once per batch of moves or removals instead of once per selected copy. It is hashed again if its size, time or identity no longer match the scan, and every action still rechecks them before acting.
+- A file that could not be read, a hard link or a file that changed during the scan no longer blocks moving or removing every other file. Only that file is excluded, with a message that names it, and a copy to keep with a read error is refused. Canceled or unfinished scans still block all file actions, and every action still checks the selected file and the copy to keep again with SHA-256.
 
 ## 1.3.7
 
