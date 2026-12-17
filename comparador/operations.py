@@ -20,6 +20,11 @@ class PlannedAction:
     keeper: str = ''
     collision: bool = False
 
+def actions_available(result: ScanResult) -> bool:
+    """File actions need a scan that finished. Files with read errors are excluded one by one."""
+    return bool(result) and not result.cancelled and (result.exact_complete or result.comparison_finished)
+
+
 def plan_actions(result: ScanResult, keys, kind, destination=None, unlocked=False, keepers=None):
     keys = list(dict.fromkeys(keys))
     selected = set(keys)
@@ -28,12 +33,16 @@ def plan_actions(result: ScanResult, keys, kind, destination=None, unlocked=Fals
         raise ValueError(tr('Unknown action.'))
     if not selected:
         raise ValueError(tr('Select at least one file.'))
-    if result.cancelled or not result.exact_complete:
-        raise ValueError(tr('The scan is incomplete or has read errors. Complete a new scan before moving or removing files.'))
+    # Read errors elsewhere do not block other files: each action rechecks the
+    # selected file and the copy to keep with SHA-256 right before acting.
+    if not actions_available(result):
+        raise ValueError(tr('The scan is incomplete. Complete a new scan before moving or removing files.'))
     for key in keys:
         record = result.files[key]
-        if not record.active or record.error:
+        if not record.active:
             raise ValueError(tr('The result is no longer current: {p0}', p0=f'{record.path}'))
+        if record.error:
+            raise ValueError(tr('This file could not be read completely, so it cannot be moved or removed: {p0}', p0=f'{record.path}'))
         if result.options.secondary and record.root == 'primary' and (not unlocked):
             raise ValueError(tr('The primary folder is protected. Unlock it to remove files.'))
         if not record.unchanged():
@@ -63,7 +72,7 @@ def plan_actions(result: ScanResult, keys, kind, destination=None, unlocked=Fals
             valid = {p.key for p, _ in result.visual_peers(key) if p.key not in selected and p.unchanged()}
             if keeper not in valid:
                 raise ValueError(tr('Choose a matching copy to keep before removing a visual candidate.'))
-        if keeper and (not result.files[keeper].unchanged() or keeper in selected):
+        if keeper and (result.files[keeper].error or not result.files[keeper].unchanged() or keeper in selected):
             raise ValueError(tr('The copy to keep is no longer available.'))
         target = ''
         collision = False

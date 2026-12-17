@@ -14,6 +14,7 @@
 - A copy to keep is hashed once per batch of moves or removals instead of once per selected copy. It is hashed again if its size, time or identity no longer match the scan, and every action still rechecks them before acting.
 - At 90% similarity and above, videos to compare are chosen with a vectorized index instead of a pure Python loop that grew with the square of all hashes. The chosen pairs are identical. In a local run with 40 synthetic videos of 10 to 40 minutes, choosing them took 0.21 seconds instead of 3.2.
 - Segment comparisons first check whether enough of each timeline has any close frame to reach the coverage threshold, and skip the run search when it cannot. The check is an upper bound, so it never removes a match. In a local run with 30 synthetic videos, segment matching between 75% and 85% similarity took 3 to 4 seconds instead of about 19. At 70% and 10% coverage almost every pair still needs the full comparison.
+- A file that could not be read, a hard link or a file that changed during the scan no longer blocks moving or removing every other file. Only that file is excluded, with a message that names it, and a copy to keep with a read error is refused. Canceled or unfinished scans still block all file actions, and every action still checks the selected file and the copy to keep again with SHA-256.
 
 ## 1.3.7
 

@@ -187,7 +187,6 @@
   "The file changed or disappeared during the scan. Scan again.": "El archivo cambió o desapareció durante el análisis. Vuelve a analizar.",
   "Unknown action.": "Acción no reconocida.",
   "Select at least one file.": "Selecciona al menos un archivo.",
-  "The scan is incomplete or has read errors. Complete a new scan before moving or removing files.": "El análisis está incompleto o tiene errores de lectura. Completa un nuevo análisis antes de mover o eliminar.",
   "The result is no longer current: {p0}": "El resultado ya no está vigente: {p0}",
   "The primary folder is protected. Unlock it to remove files.": "La carpeta principal está protegida. Desbloquéala para retirar archivos.",
   "The file changed. Scan again: {p0}": "El archivo cambió. Vuelve a analizar: {p0}",
@@ -316,5 +315,8 @@
   "Finds shared sequences despite internal cuts. Uses full sampling. Coverage refers to the longer video and can be lowered to 10%. Effects may reduce visual similarity. The first scan takes longer, then cached frames are reused.": "Busca secuencias compartidas aunque haya cortes internos. Usa muestreo completo. La cobertura se calcula sobre el video más largo y puede bajarse hasta el 10 %. Los efectos pueden reducir la similitud visual. El primer análisis tarda más, después se reutilizan las capturas guardadas.",
   " Segment matching allows internal cuts and counts shared content against the longer video.": " La comparación por tramos permite cortes internos y calcula el contenido compartido sobre el video más largo.",
   "Segment matching allows internal cuts and counts shared content against the longer video.": "La comparación por tramos permite cortes internos y calcula el contenido compartido sobre el video más largo.",
-  "The sampling profile changed. Start a new scan to apply it. Existing cached frames will be reused when available.": "Cambió el perfil de muestreo. Inicia un nuevo análisis para aplicarlo. Se reutilizarán las capturas guardadas que estén disponibles."
+  "The sampling profile changed. Start a new scan to apply it. Existing cached frames will be reused when available.": "Cambió el perfil de muestreo. Inicia un nuevo análisis para aplicarlo. Se reutilizarán las capturas guardadas que estén disponibles.",
+  "The scan is incomplete. Complete a new scan before moving or removing files.": "El análisis está incompleto. Completa un nuevo análisis antes de mover o eliminar.",
+  "This file could not be read completely, so it cannot be moved or removed: {p0}": "Este archivo no se pudo leer por completo, así que no se puede mover ni eliminar: {p0}",
+  " Files with read errors cannot be moved or removed.": " Los archivos con errores de lectura no se pueden mover ni eliminar."
 }

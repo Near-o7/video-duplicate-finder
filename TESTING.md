@@ -54,6 +54,7 @@ python -m pytest -q
 - A copy to keep is hashed once for several removals in the same batch, and a keeper changed during the batch blocks the remaining actions.
 - The candidate index for 90% similarity and above returns the same video pairs as a brute-force search, including identical hashes, large shared bands, thresholds from 90% to 99% and cancellation. `find_similar` returns the same matches as comparing every pair directly.
 - The segment coverage screen never changes a result: for random cut, noisy, partial and unrelated pairs, every threshold gives the unscreened result filtered by coverage, in both segment profiles. Screening in blocks gives the same results as a kept matrix, and a pair sharing too little skips the run search.
+- An unrelated unreadable file or hard link leaves a verified exact group available for removal, while the unreadable file itself, its unconfirmed same-size twin (removal) and a copy to keep with a read error are refused. Canceled and unfinished scans block every action, and the window enables actions with a read-error note or disables them with the blocked note.
 
 Creating symbolic links may be skipped when the Windows account lacks the required permission. All media fixtures are generated for the tests.
 
